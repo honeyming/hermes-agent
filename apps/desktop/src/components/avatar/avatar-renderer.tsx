@@ -1023,7 +1023,7 @@ export function AvatarRenderer() {
     const tick = (now: number) => {
       const t = (now - start) / 1000
       const mouth = $avatarMouthLevel.get()
-      const mic = realtimeRef.current?.level ?? 0
+      const mic = realtimeRef.current?.levelStore.get() ?? 0
       const rtStatus = realtimeRef.current?.status ?? 'idle'
       // Only real voice energy moves the strip: playback energy while she
       // talks, mic level while she listens to you. Silence means the strip

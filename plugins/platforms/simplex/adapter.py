@@ -6,6 +6,8 @@ contactIds — stable across renames, see ``/contacts``) · SIMPLEX_ALLOW_ALL_US
 SIMPLEX_AUTO_ACCEPT ('false' disables contact-request auto-accept; default true) ·
 SIMPLEX_GROUP_ALLOWED (group IDs or '*'; omit to ignore groups) · SIMPLEX_HOME_CHANNEL[_NAME] ·
 HERMES_SIMPLEX_TEXT_BATCH_DELAY (quiet seconds, default 0.8, merging rapid-fire inbound text).
+Config (``platforms.simplex.extra``): files_folder — absolute path of the daemon's ``--files-folder``;
+the daemon reports received-attachment paths relative to it, so they are joined against this base.
 ``websockets`` is imported lazily so the plugin stays discoverable when the package is missing.
 """
 
@@ -14,7 +16,9 @@ import base64
 import contextlib
 import json
 import logging
+import ntpath
 import os
+import posixpath
 import random
 import re
 import time
@@ -30,7 +34,7 @@ from gateway.platforms._shared import (
 )
 from gateway.config import Platform, PlatformConfig
 from hermes_constants import hermes_home_key
-from gateway.platforms.base import BasePlatformAdapter, SendResult, cache_image_from_url
+from gateway.platforms.base import BasePlatformAdapter, SendResult, cache_image_from_url, describe_proxy_error, env_proxy_for_redaction
 from gateway.platforms.helpers import cancel_task
 from gateway.platforms.event import MessageEvent, MessageType
 
@@ -122,6 +126,12 @@ class SimplexAdapter(BasePlatformAdapter):
         super().__init__(config=config, platform=Platform("simplex"))
         extra = getattr(config, "extra", {}) or {}
         self.ws_url = extra.get("ws_url", "ws://127.0.0.1:5225").rstrip("/")
+        # Mirrors the daemon's ``--files-folder`` flag. The daemon reports received-file
+        # paths relative to it and offers no WS API to query it (``/_files_folder`` is a
+        # setter only), so the base has to be configured on this side. ``~`` is expanded
+        # because config.yaml users write ``~/...`` the same way they pass it to the daemon.
+        self.files_folder = os.path.expanduser(extra.get("files_folder") or "")
+        self._warned_relative_files = False  # one warning per adapter, not per message
         # Auto-accept is on by default; env wins over the ``_env_enablement`` seed.
         env_auto = _get_scoped_secret("SIMPLEX_AUTO_ACCEPT")
         if env_auto is not None:
@@ -270,10 +280,29 @@ class SimplexAdapter(BasePlatformAdapter):
             logger.info("SimpleX: auto-accepting contact request %s", _redact_id(str(contact_req_id)))
             await self._send_command(f"/accept {contact_req_id}")
 
+    def _may_receive_file(self, chat_item: dict) -> bool:
+        """/freceive makes the daemon fetch a sender-chosen XFTP file: only the gateway's explicit
+        True for the item's sender permits it. A missing or unrecognised chat item fails closed."""
+        chat_info = chat_item.get("chatInfo", {}) or {}
+        if chat_info.get("type") == "direct":
+            sender_id = chat_id = str((chat_info.get("contact", {}) or {}).get("contactId", ""))
+            return self._is_sender_authorized(sender_id, "dm", chat_id) is True
+        if chat_info.get("type") == "group":
+            group_id = str((chat_info.get("groupInfo", {}) or {}).get("groupId", ""))
+            if "*" not in self.group_allow_from and group_id not in self.group_allow_from:
+                return False
+            chat_dir = (chat_item.get("chatItem", {}) or {}).get("chatDir", {}) or {}
+            sender_id = str((chat_dir.get("groupMember", {}) or {}).get("memberId", ""))
+            return self._is_sender_authorized(sender_id, "group", f"group:{group_id}") is True
+        return False
+
     async def _on_rcv_file_descr_ready(self, resp: dict) -> None:
         """XFTP files fire this before newChatItems; start the download now, the chat item arrives later."""
         rcv_file = resp.get("rcvFileTransfer", {}) or {}
         if (file_id := rcv_file.get("fileId") if isinstance(rcv_file, dict) else None) is not None:
+            if not self._may_receive_file(resp.get("chatItem", {}) or {}):
+                logger.debug("SimpleX: not receiving fileId=%s from an unauthorized sender", file_id)
+                return
             logger.debug("SimpleX: rcvFileDescrReady for fileId=%s — sending /freceive", file_id)
             await self._send_fire_and_forget(f"/freceive {file_id}")
 
@@ -363,12 +392,28 @@ class SimplexAdapter(BasePlatformAdapter):
             file_source = file_info.get("fileSource", {}) or {}
             file_path = file_source.get("filePath") if isinstance(file_source, dict) else None
             file_id = file_info.get("fileId")
+            # The daemon reports filePath relative to its --files-folder; downstream
+            # consumers need an absolute path they can actually open. The path belongs
+            # to the daemon's world, so judge it by daemon semantics instead of the
+            # host's os.path (ntpath on Windows, and since Python 3.13 ntpath.isabs
+            # judges a drive-less POSIX root relative): a POSIX daemon's "/srv/x.jpg"
+            # and a Windows daemon's "C:/x.jpg" must both pass through untouched.
+            if file_path and not (posixpath.isabs(file_path) or ntpath.isabs(file_path)):
+                if self.files_folder:
+                    file_path = posixpath.join(self.files_folder, file_path)
+                elif not self._warned_relative_files:
+                    self._warned_relative_files = True
+                    logger.warning(
+                        "SimpleX: received a relative file path %r but platforms.simplex.extra.files_folder"
+                        " is unset; point it at the daemon's --files-folder or the file cannot be opened",
+                        file_path,
+                    )
             ext = Path(file_path).suffix.lower() if file_path else ""
             if not ext and file_info.get("fileName", ""):
                 ext = Path(file_info["fileName"]).suffix.lower()
             # Voice notes typically arrive before the file finishes downloading; defer until
             # rcvFileComplete. /freceive gets no corrId reply, so awaiting one would block the loop.
-            if not file_path and _is_audio_ext(ext) and file_id is not None:
+            if not file_path and _is_audio_ext(ext) and file_id is not None and self._may_receive_file(chat_item):
                 logger.info("SimpleX: voice file %d not yet received, accepting transfer", file_id)
                 self._pending_file_transfers[file_id] = chat_item
                 await self._send_fire_and_forget(f"/freceive {file_id}")
@@ -644,7 +689,7 @@ async def _standalone_send(
     pconfig, chat_id: str, message: str, *,
     thread_id: Optional[str] = None, media_files: Optional[list[str]] = None, force_document: bool = False,
 ) -> dict[str, Any]:
-    """Ephemeral WebSocket send for ``tools/send_message_tool`` when the gateway runner is not in
+    """Ephemeral WebSocket send for ``gateway/outbound/send`` when the gateway runner is not in
     this process (``hermes cron``). ``thread_id``/``force_document`` are signature parity only;
     ``media_files`` is accepted but only the text body is delivered — SimpleX file transfers need
     the daemon's filesystem-backed flow, which an ephemeral connection cannot drive safely."""
@@ -665,7 +710,7 @@ async def _standalone_send(
             await asyncio.sleep(0.5)  # let the daemon process the command before closing
         return {"success": True, "platform": "simplex", "chat_id": chat_id}
     except Exception as e:
-        return send_error(f"SimpleX send failed: {e}")
+        return send_error(f"SimpleX send failed: {describe_proxy_error(e, env_proxy_for_redaction(ws_url)) or e}")  # websockets reads *_PROXY
 
 
 _SETUP_PROMPTS = (

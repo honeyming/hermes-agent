@@ -3,11 +3,9 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
 const sidebars: SidebarsConfig = {
   docs: [
     'user-stories',
-    // The Skills/Plugins hubs live in the navbar. On mobile Docusaurus opens the drawer on the doc
-    // sidebar, with the navbar a "Back to main menu" tap away, so without these links the hubs are
-    // undiscoverable on a phone.
-    {type: 'link', label: 'Browse Skills', href: '/skills'},
-    {type: 'link', label: 'Browse Plugins', href: '/plugins'},
+    // The Marketplace lives in the navbar. On mobile Docusaurus opens the drawer on the doc sidebar,
+    // with the navbar a "Back to main menu" tap away, so without this link it is undiscoverable on a phone.
+    {type: 'link', label: 'Browse the Marketplace', href: 'https://hermesagent.com/marketplace'},
     {
       type: 'category',
       label: 'Getting Started',
@@ -31,6 +29,7 @@ const sidebars: SidebarsConfig = {
         'user-guide/cli',
         'user-guide/tui',
         'user-guide/desktop',
+        'user-guide/features/webapp-auth',
         'user-guide/bot-mode',
         'user-guide/windows-native',
         'user-guide/windows-wsl-quickstart',
@@ -709,6 +708,7 @@ const sidebars: SidebarsConfig = {
         'integrations/nous-portal',
         'integrations/providers',
         'integrations/buzz',
+        'integrations/nemo-relay',
         'user-guide/features/mcp',
         'user-guide/features/acp',
         'user-guide/features/provider-routing',
@@ -782,6 +782,7 @@ const sidebars: SidebarsConfig = {
             'developer-guide/provider-runtime',
             'developer-guide/config-backend',
             'developer-guide/programmatic-integration',
+            'developer-guide/gateway-ssh-clients',
           ],
         },
         {
@@ -888,6 +889,11 @@ const sidebars: SidebarsConfig = {
         'reference/cli-symbols',
         'reference/faq',
       ],
+    },
+    {
+      type: 'link',
+      label: 'Compare Hermes Agent',
+      href: 'https://hermesagent.com/compare',
     },
   ],
 };

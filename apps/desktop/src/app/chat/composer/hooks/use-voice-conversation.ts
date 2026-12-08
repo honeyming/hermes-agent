@@ -98,7 +98,7 @@ export function useVoiceConversation({
 }: VoiceConversationOptions) {
   const { t } = useI18n()
   const voiceCopy = t.notifications.voice
-  const { handle, level } = useMicRecorder(voiceCopy)
+  const { handle, levelStore } = useMicRecorder(voiceCopy)
   // The scope's session owner (a Bot's own connection + profile) picks the TTS
   // voice; a ref keeps the long-lived turn closures below reading the current
   // value.
@@ -144,17 +144,17 @@ export function useVoiceConversation({
   const dictationRef = useRef(false)
   const dictationPausedRef = useRef(false)
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     onInterruptRef.current = onInterrupt
   }, [onInterrupt])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     onSubmitRef.current = onSubmit
   }, [onSubmit])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     onStopWordRef.current = onStopWord
   }, [onStopWord])
@@ -166,27 +166,27 @@ export function useVoiceConversation({
 
   const beforeMicOpenRef = useRef(beforeMicOpen)
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     beforeMicOpenRef.current = beforeMicOpen
   }, [beforeMicOpen])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     enabledRef.current = enabled
   }, [enabled])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     mutedRef.current = muted
   }, [muted])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     statusRef.current = status
   }, [status])
@@ -461,7 +461,7 @@ export function useVoiceConversation({
     }
 
     try {
-      // VAD tuning mirrors `tools.voice_mode` defaults so the browser loop matches the CLI.
+      // VAD tuning mirrors `speech.voice.mode` defaults so the browser loop matches the CLI.
       // `silenceMs` honours `voice.silence_duration` (seeded by useHermesConfig): only a
       // user-set value overrides the desktop's tuned 1.25 s hold, which every turn sits
       // through as dead air.
@@ -623,7 +623,7 @@ export function useVoiceConversation({
           return
         }
 
-        // Fail-closed echo guard (tools/voice_mode_transcript.is_tts_echo):
+        // Fail-closed echo guard (speech/voice_mode_transcript.is_tts_echo):
         // over speakers the reply bleeds into the mic and trips the playback-
         // phase trigger. A transcript matching what was being spoken is
         // Hermes hearing itself — treat it as silence: no submit, and clear
@@ -735,7 +735,7 @@ export function useVoiceConversation({
   // keeps interrupting on speech while the pref says off. A capture that was
   // mid-flight is dropped (the pref changed under it) and the loop resumes
   // normal listening the way a failed capture does.
-  // eslint-disable-next-line no-restricted-syntax -- atom-edge CLEANUP of the live monitor handle, not a mirror: nothing copies atom state into a ref
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- atom-edge CLEANUP of the live monitor handle, not a mirror: nothing copies atom state into a ref
   useEffect(() => {
     const unsubscribe = $bargeInEnabled.subscribe(enabled => {
       if (enabled) {
@@ -1135,7 +1135,7 @@ export function useVoiceConversation({
   // Drive the loop: when a voice-submitted reply appears, open a live speech
   // session (which feeds itself from then on). Otherwise start listening when
   // idle between turns.
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     if (!enabled || muted) {
       return
@@ -1191,7 +1191,7 @@ export function useVoiceConversation({
     }
   }, [busy, enabled, muted, ensureBargeMonitor, openLiveSpeech, pendingResponse, startListening, status])
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     if (enabled && !wasEnabledRef.current) {
       void start()
@@ -1204,5 +1204,5 @@ export function useVoiceConversation({
     wasEnabledRef.current = enabled
   }, [enabled, end, start])
 
-  return { end, level, muted, start, status, stopTurn, toggleMute }
+  return { end, levelStore, muted, start, status, stopTurn, toggleMute }
 }

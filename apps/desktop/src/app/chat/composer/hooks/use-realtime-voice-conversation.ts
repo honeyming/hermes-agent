@@ -4,6 +4,7 @@
 // continuously (silence included), the server's VAD decides when the user
 // turn ends, and assistant PCM flows back while the mic keeps listening.
 
+import { atom } from 'nanostores'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { speakText } from '@/hermes'
@@ -91,7 +92,7 @@ export function useRealtimeVoiceConversation({
   beforeMicOpen
 }: RealtimeVoiceConversationOptions) {
   const [status, setStatus] = useState<RealtimeConversationStatus>('idle')
-  const [level, setLevel] = useState(0)
+  const [levelStore] = useState(() => atom(0))
   const [muted, setMuted] = useState(false)
   const [transcript, setTranscript] = useState('')
   const [replyText, setReplyText] = useState('')
@@ -200,7 +201,7 @@ export function useRealtimeVoiceConversation({
         const rms = Math.sqrt(sum / data.length)
         const normalized = Math.min(1, rms / 42)
 
-        setLevel(normalized)
+        levelStore.set(normalized)
 
         frame = window.requestAnimationFrame(tick)
       }
@@ -222,7 +223,7 @@ export function useRealtimeVoiceConversation({
         void context.close().catch(() => undefined)
       }
     },
-    []
+    [levelStore]
   )
 
   const openRealtimeMetricsTurn = useCallback((withMicOpen: boolean) => {
@@ -637,5 +638,5 @@ export function useRealtimeVoiceConversation({
     })
   }, [cleanupCapture, closeRealtimeMetricsTurn, startListening])
 
-  return { end, level, muted, replyText, start, status, stopTurn, toggleMute, transcript }
+  return { end, levelStore, muted, replyText, start, status, stopTurn, toggleMute, transcript }
 }
