@@ -1563,6 +1563,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
         customAmount: string
         title: string
         buyButton: string
+        portalAction: string
         processing: string
         added: (amount: string) => string
         retry: string
@@ -1626,6 +1627,8 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
           description: string
           addAction: string
           updateAction: string
+          manageAction: string
+          managePaymentMethodAction: string
           provenance: {
             autoRefill: string
             customerDefault: string
