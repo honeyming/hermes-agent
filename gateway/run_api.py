@@ -505,6 +505,18 @@ async def _restart_wait_socket_ticket(runner, scope, receive) -> tuple[bool, Any
     return False, receive
 
 
+def _native_ticket_origin_allowed(ws) -> bool:
+    """Whether a loopback native ticket may carry the renderer's file origin.
+
+    Electron normally strips Origin in ``webRequest`` before a local one-use ticket dial.
+    Chromium/Electron versions that fail to strip it send ``file://`` (or ``null``); the
+    ticket is still bound to this loopback peer and the ``native_dial`` reservation. Keep
+    the native path closed to ordinary HTTP(S) web origins.
+    """
+    origin = (ws.headers.get('origin') or '').strip().lower()
+    return not origin or (origin in {'file://', 'null'} and bool(ws.query_params.get('native_dial')))
+
+
 class GatewayRuntimeAPI:
     """Redeem private local tickets at the existing WS subprotocol boundary.
 
@@ -605,7 +617,8 @@ class GatewayRuntimeAPI:
         # Native grants are loopback-only, so a remote ticket is the Webapp's (the mobile app sends no
         # Origin, #147361). Origin is client-controlled, so this reaches no gate an Origin could not.
         native_peer = bool(ws.client) and ws.client.host in {'127.0.0.1', '::1'}
-        if reason == 'none' or ws.headers.get('origin') or (reason == 'ok' and not native_peer):
+        native_ticket = reason == 'ok' and native_peer and _native_ticket_origin_allowed(ws)
+        if not native_ticket:
             if draining_socket:
                 # Let a Webapp tab's ticket reach its normal upgrade gate during restart wait: only a
                 # surface that mints browser tickets redeems one there (elsewhere the loopback gate
@@ -618,9 +631,8 @@ class GatewayRuntimeAPI:
                     await ws.close(code=1013)
                     return
             return await self.app(scope, receive, send)
-        if (reason != 'ok' or not _embedded_chat_enabled()
-                or ws_host_origin_reason(ws, state) is not None or ws_client_reason(ws, state) is not None
-                or ws.headers.get('origin') or not native_peer):
+        if (not _embedded_chat_enabled()
+                or ws_host_origin_reason(ws, state) is not None or ws_client_reason(ws, state) is not None):
             await ws.close(code=4403)
             return
         operator = True
