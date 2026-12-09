@@ -2372,6 +2372,7 @@ export const ruOverrides = {
     failedDelete: 'Не удалось удалить профиль',
     failedCopy: 'Не удалось скопировать команду установки',
     failedLoadSoul: 'Не удалось загрузить SOUL.md',
+    unfinishedDelete: 'Удаление не завершено',
     failedSaveSoul: 'Не удалось сохранить SOUL.md',
     failedCreate: 'Не удалось создать профиль',
     failedRename: 'Не удалось переименовать профиль'
